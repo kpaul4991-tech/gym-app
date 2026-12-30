@@ -1,12 +1,13 @@
 package com.kanai.gymapp
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -24,16 +25,16 @@ class MainActivity : AppCompatActivity() {
     private var viewDay = Plan.today()
     private val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
-    private val bg = Color.parseColor("#101410")
-    private val green = Color.parseColor("#2E9E4F")
-    private val card = Color.parseColor("#1C231C")
-    private val grey = Color.parseColor("#8A948A")
+    private val green = Color.parseColor("#9BD39B")
+    private val glass = Color.parseColor("#1FFFFFFF")
+    private val glassBorder = Color.parseColor("#33FFFFFF")
+    private val grey = Color.parseColor("#B8C9B8")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         progress = Progress(this)
         val scroll = ScrollView(this)
-        scroll.setBackgroundColor(bg)
+        scroll.setBackgroundResource(R.drawable.bg_screen)
         root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(dp(16), dp(40), dp(16), dp(24))
@@ -53,17 +54,40 @@ class MainActivity : AppCompatActivity() {
         return t
     }
 
+    private fun glassBox(): LinearLayout {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(16), dp(14), dp(16), dp(14))
+        val shape = GradientDrawable()
+        shape.cornerRadius = dp(22).toFloat()
+        shape.setColor(glass)
+        shape.setStroke(dp(1), glassBorder)
+        box.background = shape
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        lp.topMargin = dp(12)
+        box.layoutParams = lp
+        return box
+    }
+
     private fun button(label: String, filled: Boolean, onClick: () -> Unit): Button {
         val b = Button(this)
         b.text = label
-        b.setTextColor(Color.WHITE)
         b.isAllCaps = false
+        b.setTextColor(if (filled) Color.parseColor("#0B1A10") else Color.WHITE)
         val shape = GradientDrawable()
-        shape.cornerRadius = dp(12).toFloat()
-        shape.setColor(if (filled) green else card)
+        shape.cornerRadius = dp(18).toFloat()
+        shape.setColor(if (filled) green else glass)
+        if (!filled) shape.setStroke(dp(1), glassBorder)
         b.background = shape
         b.setOnClickListener { onClick() }
         return b
+    }
+
+    private fun watch(name: String) {
+        val q = Uri.encode("$name form short")
+        val url = "https://www.youtube.com/results?search_query=$q"
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 
     private fun render() {
@@ -76,8 +100,7 @@ class MainActivity : AppCompatActivity() {
         val days = LinearLayout(this)
         days.orientation = LinearLayout.HORIZONTAL
         for (d in Plan.weekOrder) {
-            val label = Plan.shortName(d)
-            val b = button(label, d == viewDay) { viewDay = d; render() }
+            val b = button(Plan.shortName(d), d == viewDay) { viewDay = d; render() }
             b.textSize = 11f
             val lp = LinearLayout.LayoutParams(0, dp(44), 1f)
             lp.setMargins(dp(2), 0, dp(2), 0)
@@ -88,29 +111,44 @@ class MainActivity : AppCompatActivity() {
         root.addView(days)
 
         if (viewDay != today) {
-            val back = button("Back to today", false) { viewDay = today; render() }
-            root.addView(back)
+            root.addView(button("Back to today", false) { viewDay = today; render() })
         }
 
         root.addView(text(Plan.title(viewDay), 28f, Color.WHITE, true))
 
         if (list.isEmpty()) {
-            root.addView(text("Rest day. Recover well.", 18f, grey))
-            root.addView(text("Tomorrow: " + Plan.title(Plan.tomorrow(viewDay)), 18f, green))
+            val box = glassBox()
+            box.addView(text("Rest day", 22f, green, true))
+            box.addView(text("Recover well.", 16f, grey))
+            box.addView(text("Tomorrow: " + Plan.title(Plan.tomorrow(viewDay)), 16f, Color.WHITE))
+            root.addView(box)
             return
         }
+
+        // Ring card
+        val ringBox = glassBox()
+        ringBox.gravity = Gravity.CENTER_HORIZONTAL
+        val ring = RingView(this)
+        val percent = if (total == 0) 0 else (done * 100 / total)
+        ring.fraction = done.toFloat() / total
+        ring.centerText = "$percent%"
+        ring.subText = "$done of $total sets"
+        ring.layoutParams = LinearLayout.LayoutParams(dp(190), dp(190))
+        ringBox.addView(ring)
+        root.addView(ringBox)
 
         if (done >= total) {
-            root.addView(text("All done!", 26f, green, true))
-            root.addView(text("Sets done: $done of $total", 18f))
-            root.addView(text("Tomorrow: " + Plan.title(Plan.tomorrow(viewDay)), 18f, grey))
-            root.addView(button("Undo last set", false) {
+            val box = glassBox()
+            box.addView(text("All done!", 24f, green, true))
+            box.addView(text("Sets done: $done of $total", 16f))
+            box.addView(text("Tomorrow: " + Plan.title(Plan.tomorrow(viewDay)), 16f, grey))
+            box.addView(button("Undo last set", false) {
                 progress.setDone(viewDay, dateKey, done - 1); render()
             })
+            root.addView(box)
             return
         }
 
-        // Find current exercise and set
         var remaining = done
         var index = 0
         while (remaining >= list[index].sets) {
@@ -120,20 +158,20 @@ class MainActivity : AppCompatActivity() {
         val ex = list[index]
         val setNo = remaining + 1
 
-        root.addView(text("Exercise ${index + 1} of ${list.size}", 14f, grey))
-        root.addView(text(ex.name, 26f, Color.WHITE, true))
-        root.addView(text("Set $setNo of ${ex.sets}", 22f, green, true))
-        root.addView(text(ex.target, 18f))
-        root.addView(text("Total: $done of $total sets done", 14f, grey))
+        // Current exercise card
+        val cur = glassBox()
+        cur.addView(text("Exercise ${index + 1} of ${list.size}", 13f, grey))
+        cur.addView(text(ex.name, 24f, Color.WHITE, true))
+        cur.addView(text("Set $setNo of ${ex.sets}  -  ${ex.target}", 18f, green, true))
 
         val doneBtn = button("Done set", true) {
             progress.setDone(viewDay, dateKey, done + 1); render()
         }
-        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(64))
-        lp.topMargin = dp(20)
+        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(60))
+        lp.topMargin = dp(14)
         doneBtn.layoutParams = lp
-        doneBtn.textSize = 20f
-        root.addView(doneBtn)
+        doneBtn.textSize = 19f
+        cur.addView(doneBtn)
 
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
@@ -145,14 +183,29 @@ class MainActivity : AppCompatActivity() {
             if (done > 0) progress.setDone(viewDay, dateKey, done - 1); render()
         })
         row.addView(button("i", false) { showInfo(ex) })
-        root.addView(row)
+        row.addView(button("Watch", false) { watch(ex.name) })
+        cur.addView(row)
+        root.addView(cur)
 
-        root.addView(text("Exercise list", 16f, grey, true))
+        // Exercise list card
+        val listBox = glassBox()
+        listBox.addView(text("Exercise list", 15f, grey, true))
         for ((i, e) in list.withIndex()) {
-            val mark = if (i < index) "done" else if (i == index) "now" else ""
-            root.addView(text("${i + 1}. ${e.name}  ${e.sets} x ${e.target}  $mark", 15f,
-                if (i == index) green else Color.WHITE))
+            val color = if (i == index) green else Color.WHITE
+            val line = LinearLayout(this)
+            line.orientation = LinearLayout.HORIZONTAL
+            line.gravity = Gravity.CENTER_VERTICAL
+            val t = text("${i + 1}. ${e.name}  ${e.sets} x ${e.target}", 14f, color)
+            t.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            line.addView(t)
+            val w = button("Watch", false) { watch(e.name) }
+            w.textSize = 11f
+            w.layoutParams = LinearLayout.LayoutParams(dp(78), dp(38))
+            w.setPadding(0, 0, 0, 0)
+            line.addView(w)
+            listBox.addView(line)
         }
+        root.addView(listBox)
     }
 
     private fun showInfo(ex: Exercise) {
